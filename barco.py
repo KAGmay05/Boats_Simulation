@@ -5,6 +5,10 @@ class Barco:
         self.tiempo_llegada = tiempo_llegada
         self.tiempo_inicio_servicio = None
         self.sentido = sentido
+        # Accumulated queue-wait across all diques
+        self.tiempo_espera_acum = 0
+        # Time when this boat last joined a dique's queue
+        self.tiempo_ingreso_cola = tiempo_llegada
 
 
     def unidades(self):

@@ -12,7 +12,7 @@ class Simulacion:
         self.diques = [Dique(i) for i in range(config.NUM_DIQUES)]
 
         self.barco_id = 0
-        self.tiempo_total_espera_primero = 0
+        self.tiempo_total_espera = 0   # total queue-wait across all diques and all boats
         self.tiempo_total_sistema = 0
         self.barcos_completados = 0
 
@@ -108,9 +108,10 @@ class Simulacion:
         dique.sentido_actual = sentido
 
         for b in seleccionados:
+            # Accumulate the time this boat spent waiting in this dique's queue
+            b.tiempo_espera_acum += self.tiempo - b.tiempo_ingreso_cola
             if b.tiempo_inicio_servicio is None:
                 b.tiempo_inicio_servicio = self.tiempo
-                self.tiempo_total_espera_primero += (self.tiempo - b.tiempo_llegada)
 
         tiempo = exponencial(config.LAMBDA_APERTURA)
 
@@ -134,14 +135,22 @@ class Simulacion:
         sentido = dique.sentido_actual
         dique.liberar()
 
-        for barco in barcos_saliendo:
-            siguiente = self.siguiente_dique(dique.id, sentido)
-            if siguiente is None:
+        siguiente_id = self.siguiente_dique(dique.id, sentido)
+        if siguiente_id is None:
+            # All boats have completed the canal
+            for barco in barcos_saliendo:
                 self.barcos_completados += 1
                 self.tiempo_total_sistema += (self.tiempo - barco.tiempo_llegada)
-            else:
-                self.diques[siguiente].cola_para(sentido).append(barco)
-                self.intentar_iniciar_ciclo(self.diques[siguiente])
+                self.tiempo_total_espera += barco.tiempo_espera_acum
+        else:
+            # Add ALL boats to the next dique's queue first, then trigger once.
+            # This prevents the first boat from starting a cycle that excludes
+            # the rest of the batch (they all arrive at the same simulation time).
+            dique_siguiente = self.diques[siguiente_id]
+            for barco in barcos_saliendo:
+                barco.tiempo_ingreso_cola = self.tiempo  # reset queue-entry time
+                dique_siguiente.cola_para(sentido).append(barco)
+            self.intentar_iniciar_ciclo(dique_siguiente)
 
         self.intentar_iniciar_ciclo(dique)
 
